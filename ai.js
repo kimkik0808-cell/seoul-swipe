@@ -5,7 +5,7 @@
  const PUBLIC_RELAY='https://nuyheaj.pages.dev/api/sai-reply';
  const PUBLIC_KEY='sai.ai.public.enabled.v1';
  let publicEnabled=true;try{publicEnabled=localStorage.getItem(PUBLIC_KEY)!=='0'}catch{}
- let publicStatus='checking',publicLimit=100,healthPromise=null;
+ let publicStatus='checking',publicLimit=null,publicMode='checking',publicUntil=null,healthPromise=null;
  function publishStatus(){if(typeof window.dispatchEvent==='function'&&typeof CustomEvent==='function')window.dispatchEvent(new CustomEvent('sai:ai-source'))}
  function setPublicEnabled(enabled){publicEnabled=!!enabled;try{localStorage.setItem(PUBLIC_KEY,publicEnabled?'1':'0')}catch{}if(publicEnabled&&publicStatus!=='ready')checkPublic();publishStatus()}
  function checkPublic(){
@@ -16,7 +16,7 @@
    try{
     const res=await fetch(PUBLIC_RELAY,{method:'GET',cache:'no-store',credentials:'omit',signal:controller.signal});
     const data=await res.json();publicStatus=res.ok&&data.status==='configured'?'ready':'unavailable';
-    if(Number.isFinite(Number(data.dailyLimit)))publicLimit=Number(data.dailyLimit);
+    publicMode=data.mode==='test'?'test':'capped';publicUntil=typeof data.testUntil==='string'?data.testUntil:null;publicLimit=typeof data.dailyLimit==='number'&&Number.isFinite(data.dailyLimit)?data.dailyLimit:null;
    }catch{publicStatus='unavailable'}finally{clearTimeout(timer);healthPromise=null;publishStatus()}
    return publicStatus==='ready'
   })();
@@ -82,6 +82,6 @@
  }
  function test(profile){return chat([{role:'system',content:'仅回复 OK，不要其他内容。'},{role:'user',content:'连接测试'}],{...profile,maxTokens:32})}
  const errors={daily_limit_reached:'今日公共 Gemini 共享次数已用完，明天再试或使用自定义 API',usage_not_configured:'公共接口的每日用量上限尚未启用',usage_unavailable:'公共接口用量控制暂不可用',ai_not_configured:'公共 Gemini 尚未配置，请稍后再试',invalid_configuration:'请填写有效的 HTTPS API 地址、密钥和模型',legacy_missing:'当前浏览器未找到旧项目的 API 配置',key_or_region_error:'API Key 无效或服务地区、权限受限',quota_exceeded:'API 额度已用完或请求过于频繁，请稍后再试',model_unavailable:'模型不可用，请检查模型名和 API 地址',model_busy:'服务暂时繁忙，请稍后重试',upstream_timeout:'请求超时，请重试',upstream_network:'接口网络连接失败',empty_reply:'服务没有返回有效内容',backend_unavailable:'旧项目的中转服务暂不可用',backend_missing:'中转接口不存在',origin_not_allowed:'当前网页地址未获中转服务授权',invalid_request:'请求参数不正确',request_failed:'接口调用失败'};
- window.SAI_AI={blank,save,clear,importLegacy,models,chat,publicChat,setPublicEnabled,checkPublic,test,error:e=>errors[e?.message||e]||'接口暂不可用，请检查配置并重试',get profile(){return {...current}},get configured(){return complete(current)},get publicEnabled(){return publicEnabled},get publicStatus(){return publicStatus},get publicReady(){return publicEnabled&&publicStatus==='ready'},get publicLimit(){return publicLimit},get source(){return complete(current)?'custom':publicEnabled&&publicStatus==='ready'?'public':'local'}};
+ window.SAI_AI={blank,save,clear,importLegacy,models,chat,publicChat,setPublicEnabled,checkPublic,test,error:e=>errors[e?.message||e]||'接口暂不可用，请检查配置并重试',get profile(){return {...current}},get configured(){return complete(current)},get publicEnabled(){return publicEnabled},get publicStatus(){return publicStatus},get publicReady(){return publicEnabled&&publicStatus==='ready'},get publicLimit(){return publicLimit},get publicMode(){return publicMode},get publicUntil(){return publicUntil},get source(){return complete(current)?'custom':publicEnabled&&publicStatus==='ready'?'public':'local'}};
  if(publicEnabled)checkPublic();
 })();
