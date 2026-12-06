@@ -61,10 +61,11 @@ function add(p,from,text,kind='text',ts=now()){const r=getRel(p);if(!r)return;r.
 function showToast(text){toastEl.textContent=text;toastEl.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>toastEl.hidden=true,2600)}
 function switchPage(next,id=null){page=next;active=id;closeModal();if(next==='chat'&&id&&getRel(person(id))){getRel(person(id)).unread=0;save()}render();screen.scrollTop=0}
 function closeModal(){modal=null;overlay.hidden=true;overlay.innerHTML=''}
-function openModal(content,kind='sheet',data={}){modal={kind,...data};overlay.hidden=false;overlay.innerHTML='<section class="sheet '+kind+'" role="dialog" aria-modal="true"><div class="handle"></div>'+content+'</section>';overlay.querySelector('section').scrollTop=0}
+function openModal(content,kind='sheet',data={}){modal={kind,...data};overlay.className='overlay'+(page==='ig'?' ig-overlay':'');overlay.hidden=false;overlay.innerHTML='<section class="sheet '+kind+'" role="dialog" aria-modal="true"><div class="handle"></div>'+content+'</section>';overlay.querySelector('section').scrollTop=0}
 function sheetHead(name){return '<div class="sheet-head"><h2>'+name+'</h2>'+ib('x','close',t('닫기','关闭'))+'</div>'}
 function render(){
  if(rendering)return;rendering=true;document.documentElement.lang='zh-CN';document.title='相遇 · SAI';
+ const igMode=page==='ig';$('#app')?.classList?.toggle('ig-mode',igMode);document.body?.classList?.toggle('ig-mode',igMode);document.querySelector('meta[name="theme-color"]')?.setAttribute('content',igMode?'#ffffff':'#f5f8fc');
  if(page==='chat'||page==='ig'){
   const p=person(active);
   if(!p||!getRel(p)?.matched||page==='ig'&&!getRel(p)?.ig){page='messages';active=null;rendering=false;return render()}
@@ -249,10 +250,10 @@ function igLikes(p,n){return [42,26,31,37,29,54,18][n%7]+(getRel(p).likes[n]?1:0
 function isPrivateHidden(p){return p.private&&!getRel(p)?.follow}
 function renderIG(p){
  const r=getRel(p);p.igTab=p.igTab||'photos';p.igMedia=p.igMedia||{};
- header.className='topbar chatbar';header.innerHTML=ib('back','back','返回聊天')+'<div class="chat-heading"><b>'+esc(p.handle)+'</b><small>IG · 游戏内社交主页</small></div>'+ib('more','ig-menu','账号选项','data-id="'+p.id+'"');nav.hidden=true;nav.style.display='none';
+ header.className='topbar chatbar ig-topbar';header.innerHTML=ib('back','back','返回聊天')+'<div class="chat-heading"><b>'+esc(p.handle)+'</b></div>'+ib('more','ig-menu','账号选项','data-id="'+p.id+'"');nav.hidden=true;nav.style.display='none';
  const posts=igPosts(p),hidden=isPrivateHidden(p),statButton=(val,label,action,extra='')=>'<button data-action="'+action+'" data-id="'+p.id+'" '+extra+'><b>'+val+'</b><span>'+label+'</span></button>';
  let html='<section class="social"><div class="ig-profile"><div class="ig-profile-top"><button class="ig-avatar-button" data-action="'+(hidden?'details':'story')+'" data-id="'+p.id+'" aria-label="'+(hidden?'个人资料':'查看快拍')+'">'+avatar(p,'')+'</button><div class="ig-profile-statline">'+statButton(posts.length,'帖子','ig-tab','data-tab="photos"')+statButton(p.followers+(r.follow?1:0),'粉丝','ig-followers','data-list="followers"')+statButton(p.following,'关注','ig-followers','data-list="following"')+'</div></div><div class="ig-display-name">'+esc(showName(p))+' '+(p.private?icon('lock'):'')+'</div><div class="ig-profile-bio">'+esc(field(p,'igBio'))+'</div><div class="ig-profile-handle">'+esc(field(p,'location'))+'</div><div class="ig-actions">'+button(r.follow?'已关注':'关注','follow','data-id="'+p.id+'"',r.follow?'secondary':'primary')+button('返回主聊天','chat','data-id="'+p.id+'"','secondary')+'</div>';
- if(hidden){html+='<div class="ig-privacy"><div class="ig-private-icon">'+icon('lock')+'</div><h3>这是私密账号</h3><p>关注后才能查看此人的帖子和快拍。</p></div></div></section>';screen.innerHTML=html;return;}
+ if(hidden){html+='<div class="ig-privacy"><div class="ig-private-icon">'+icon('lock')+'</div><h3>这是私密账号</h3><p>关注后才能查看此人的帖子和快拍。</p></div></div><p class="ig-note">游戏内虚构社交账号</p></section>';screen.innerHTML=html;return;}
  html+='<div class="ig-highlight-row"><button class="ig-highlight" data-action="story" data-id="'+p.id+'">'+avatar(p,'')+'<span>今日快拍</span></button><button class="ig-highlight" data-action="ig-tab" data-id="'+p.id+'" data-tab="activity"><span class="ig-highlight-circle">'+icon('photo')+'</span><span>生活记录</span></button></div></div><div class="ig-tabs"><button class="'+(p.igTab==='photos'?'active':'')+'" data-action="ig-tab" data-id="'+p.id+'" data-tab="photos">'+icon('grid')+'帖子</button><button class="'+(p.igTab==='activity'?'active':'')+'" data-action="ig-tab" data-id="'+p.id+'" data-tab="activity">'+icon('photo')+'动态</button></div>';
  if(p.igTab==='photos'){
   html+='<div class="ig-photo-grid">'+posts.map(n=>'<button data-action="post" data-id="'+p.id+'" data-post="'+n+'" aria-label="查看帖子 '+(n+1)+'"><img src="'+attr(igPhoto(p,n))+'" alt="'+attr(showName(p)+'的照片 '+(n+1))+'" loading="lazy"></button>').join('')+'</div>';
