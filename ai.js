@@ -2,6 +2,26 @@
 (function(){
  'use strict';
  const RELAY='https://nuyheaj.pages.dev/api/user-ai';
+ const PUBLIC_RELAY='https://nuyheaj.pages.dev/api/sai-reply';
+ const PUBLIC_KEY='sai.ai.public.enabled.v1';
+ let publicEnabled=true;try{publicEnabled=localStorage.getItem(PUBLIC_KEY)!=='0'}catch{}
+ let publicStatus='checking',publicLimit=100,healthPromise=null;
+ function publishStatus(){if(typeof window.dispatchEvent==='function'&&typeof CustomEvent==='function')window.dispatchEvent(new CustomEvent('sai:ai-source'))}
+ function setPublicEnabled(enabled){publicEnabled=!!enabled;try{localStorage.setItem(PUBLIC_KEY,publicEnabled?'1':'0')}catch{}if(publicEnabled&&publicStatus!=='ready')checkPublic();publishStatus()}
+ function checkPublic(){
+  if(healthPromise)return healthPromise;
+  publicStatus='checking';publishStatus();
+  healthPromise=(async()=>{
+   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),7000);
+   try{
+    const res=await fetch(PUBLIC_RELAY,{method:'GET',cache:'no-store',credentials:'omit',signal:controller.signal});
+    const data=await res.json();publicStatus=res.ok&&data.status==='configured'?'ready':'unavailable';
+    if(Number.isFinite(Number(data.dailyLimit)))publicLimit=Number(data.dailyLimit);
+   }catch{publicStatus='unavailable'}finally{clearTimeout(timer);healthPromise=null;publishStatus()}
+   return publicStatus==='ready'
+  })();
+  return healthPromise
+ }
  const KEY='sai.ai.settings.v1',LEGACY_KEY='iphone26_user_ai_profiles_v1';
  const blank=()=>({name:'OpenAI',endpoint:'https://api.openai.com/v1',apiKey:'',model:'',temperature:.7,maxTokens:260,remember:false});
  function normalize(x={}){
@@ -45,7 +65,23 @@
   const reply=typeof r.reply==='string'?r.reply.trim():'';
   if(!reply)throw new Error('empty_reply');return reply
  }
+ async function publicChat(data){
+  if(publicStatus!=='ready')throw new Error('ai_not_configured');
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),40000);
+  try{
+   const body={characterId:data.characterId,history:(data.history||[]).slice(-12).filter(m=>m.role==='assistant'||m.role==='user').map(m=>({role:m.role,content:String(m.content).slice(0,700)})),message:String(data.message||'').slice(0,500),phase:data.phase,ig:data.ig===true};
+   const res=await fetch(PUBLIC_RELAY,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body),signal:controller.signal,cache:'no-store',credentials:'omit'});
+   const type=res.headers.get('content-type')||'';
+   if(!type.includes('application/json'))throw new Error(res.status===404?'backend_missing':'backend_unavailable');
+   const result=await res.json();
+   if(!res.ok)throw new Error(['ai_not_configured','usage_not_configured','usage_unavailable','daily_limit_reached','key_or_region_error','quota_exceeded','model_unavailable','model_busy','upstream_timeout','upstream_network','empty_reply','invalid_configuration','invalid_request','origin_not_allowed'].includes(result.error)?result.error:'request_failed');
+   const reply=typeof result.reply==='string'?result.reply.trim():'';
+   if(!reply)throw new Error('empty_reply');return reply
+  }catch(e){if(controller.signal.aborted)throw new Error('upstream_timeout');if(e instanceof TypeError)throw new Error('upstream_network');throw e}
+  finally{clearTimeout(timer)}
+ }
  function test(profile){return chat([{role:'system',content:'仅回复 OK，不要其他内容。'},{role:'user',content:'连接测试'}],{...profile,maxTokens:32})}
- const errors={invalid_configuration:'请填写有效的 HTTPS API 地址、密钥和模型',legacy_missing:'当前浏览器未找到旧项目的 API 配置',key_or_region_error:'API Key 无效或服务地区、权限受限',quota_exceeded:'API 额度已用完或请求过于频繁',model_unavailable:'模型不可用，请检查模型名和 API 地址',model_busy:'服务暂时繁忙，请稍后重试',upstream_timeout:'请求超时，请重试',upstream_network:'接口网络连接失败',empty_reply:'服务没有返回有效内容',backend_unavailable:'旧项目的中转服务暂不可用',backend_missing:'中转接口不存在',origin_not_allowed:'当前网页地址未获中转服务授权',invalid_request:'请求参数不正确',request_failed:'接口调用失败'};
- window.SAI_AI={blank,save,clear,importLegacy,models,chat,test,error:e=>errors[e?.message||e]||'接口暂不可用，请检查配置并重试',get profile(){return {...current}},get configured(){return complete(current)}}
+ const errors={daily_limit_reached:'今日公共 Gemini 共享次数已用完，明天再试或使用自定义 API',usage_not_configured:'公共接口的每日用量上限尚未启用',usage_unavailable:'公共接口用量控制暂不可用',ai_not_configured:'公共 Gemini 尚未配置，请稍后再试',invalid_configuration:'请填写有效的 HTTPS API 地址、密钥和模型',legacy_missing:'当前浏览器未找到旧项目的 API 配置',key_or_region_error:'API Key 无效或服务地区、权限受限',quota_exceeded:'API 额度已用完或请求过于频繁，请稍后再试',model_unavailable:'模型不可用，请检查模型名和 API 地址',model_busy:'服务暂时繁忙，请稍后重试',upstream_timeout:'请求超时，请重试',upstream_network:'接口网络连接失败',empty_reply:'服务没有返回有效内容',backend_unavailable:'旧项目的中转服务暂不可用',backend_missing:'中转接口不存在',origin_not_allowed:'当前网页地址未获中转服务授权',invalid_request:'请求参数不正确',request_failed:'接口调用失败'};
+ window.SAI_AI={blank,save,clear,importLegacy,models,chat,publicChat,setPublicEnabled,checkPublic,test,error:e=>errors[e?.message||e]||'接口暂不可用，请检查配置并重试',get profile(){return {...current}},get configured(){return complete(current)},get publicEnabled(){return publicEnabled},get publicStatus(){return publicStatus},get publicReady(){return publicEnabled&&publicStatus==='ready'},get publicLimit(){return publicLimit},get source(){return complete(current)?'custom':publicEnabled&&publicStatus==='ready'?'public':'local'}};
+ if(publicEnabled)checkPublic();
 })();
