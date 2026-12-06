@@ -168,7 +168,7 @@ function declineIG(p){let r=getRel(p);r.invite='declined';r.nextInvite=r.turns+5
 // engine remains an explicit fallback when no API is configured.
 const aiRequests=new Map();
 const aiEnabled=()=>Boolean(window.SAI_AI?.configured||window.SAI_AI?.publicReady);
-const aiSourceLabel=()=>window.SAI_AI?.configured?'自定义 API':window.SAI_AI?.publicReady?'公共 Gemini':window.SAI_AI?.publicEnabled?'公共 Gemini 待就绪':'内置回复';
+const aiSourceLabel=()=>window.SAI_AI?.configured?'自定义 API':window.SAI_AI?.publicReady?(window.SAI_AI.publicMode==='test'?'公共 Gemini（测试）':'公共 Gemini'):window.SAI_AI?.publicEnabled?'公共 Gemini 待就绪':'内置回复';
 function relationshipPhase(r){
  if(r.trust<20)return '对玩家还不熟悉，有时有些防备';
  if(r.affection<42)return '初识，普通聊天，不要过早表现亲密';
@@ -332,7 +332,7 @@ function openAiSettings(reset=true){
  if(reset){aiDraft=window.SAI_AI.profile;aiModels=[];aiStatus='';aiBad=false;aiBusy=false}
  const p=aiDraft||window.SAI_AI.blank();
  openModal(sheetHead('AI 设置')+'<p class="subtitle">'+('当前：'+aiSourceLabel()+'。自定义 API 优先，未配置时可使用公共 Gemini。')+'</p>'+
- '<div class="panel ai-public-panel"><div><b>公共 Gemini</b><p class="small">无需个人密钥。SAI 每日共享总上限为 '+(window.SAI_AI.publicLimit||100)+' 次模型请求；超出时暂停。免费层对话可能用于改进 Google 的服务，请勿输入敏感信息。</p></div><button type="button" class="secondary" data-action="ai-toggle-public">'+(window.SAI_AI.publicEnabled?'已开启 · 关闭':'已关闭 · 开启')+'</button></div><p class="small">公共接口状态：'+(window.SAI_AI.publicReady?'已就绪':window.SAI_AI.publicStatus==='checking'?'正在连接':'未就绪')+' · <button type="button" class="secondary" style="min-height:30px;padding:4px 10px;font-size:11px" data-action="ai-refresh-public">刷新连接</button></p>'+
+ '<div class="panel ai-public-panel"><div><b>公共 Gemini</b><p class="small">无需个人密钥。'+(window.SAI_AI.publicMode==='test'?'当前为临时测试模式，不需要每日计数数据库。':window.SAI_AI.publicLimit?'SAI 每日共享总上限为 '+window.SAI_AI.publicLimit+' 次模型请求；超出时暂停。':'等待公共接口就绪。')+' 免费层对话可能用于改进 Google 的服务，请勿输入敏感信息。</p></div><button type="button" class="secondary" data-action="ai-toggle-public">'+(window.SAI_AI.publicEnabled?'已开启 · 关闭':'已关闭 · 开启')+'</button></div><p class="small">公共接口状态：'+(window.SAI_AI.publicReady?'已就绪':window.SAI_AI.publicStatus==='checking'?'正在连接':'未就绪')+' · <button type="button" class="secondary" style="min-height:30px;padding:4px 10px;font-size:11px" data-action="ai-refresh-public">刷新连接</button></p>'+
  '<form id="ai-form"><div class="formgroup"><label for="ai-name">接口名称</label><input id="ai-name" maxlength="40" value="'+attr(p.name)+'" placeholder="OpenAI" autocomplete="off"></div>'+
  '<div class="formgroup"><label for="ai-endpoint">API 地址（Endpoint）</label><input id="ai-endpoint" type="url" inputmode="url" autocapitalize="none" autocomplete="off" placeholder="https://api.openai.com/v1" value="'+attr(p.endpoint)+'" required></div>'+
  '<div class="formgroup"><label for="ai-key">API Key</label><input id="ai-key" type="password" autocapitalize="none" autocomplete="off" placeholder="输入你自己的 API Key" value="'+attr(p.apiKey)+'" required></div>'+
