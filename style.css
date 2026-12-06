@@ -54,3 +54,39 @@ body.ig-mode{background:#ededed}
 .ig-photo-grid{gap:2px;padding:2px 0}
 @media(min-width:550px){.app.ig-mode{border-color:#e3e3e3;box-shadow:0 20px 80px #00000012}}
 .ai-usage-note{flex:none;padding:5px 13px;color:#75879e;font-size:10px;line-height:1.5;background:#f8faff;display:flex;align-items:center;justify-content:space-between;gap:8px}.ai-usage-note button{color:var(--accent);font-size:10px;flex:none;text-decoration:underline}.ai-public-panel{display:flex;gap:10px;align-items:center}.ai-public-panel>div{flex:1;min-width:0}.ai-public-panel .secondary{flex:none;white-space:nowrap;padding:9px 11px;min-height:38px;font-size:12px}
+
+/* Compact, photo-first social layout. This is SAI's own interface, rather than a copied app skin. */
+.topbar.ig-topbar{min-height:51px;padding:5px 13px;gap:7px}
+.ig-topbar .chat-heading b{font-size:20px}
+.social .ig-profile{padding:14px 15px 7px}
+.ig-profile-top{grid-template-columns:86px minmax(0,1fr);gap:17px;align-items:center}
+.ig-avatar-button img{width:84px;height:84px;border:3px solid #fff;outline:0;box-shadow:0 0 0 2px #d9786b}
+.ig-profile-core{min-width:0}
+.ig-profile-core .ig-display-name{margin:0 0 9px;font-size:14px;font-weight:700;line-height:1.35}
+.ig-profile-statline{grid-template-columns:repeat(3,minmax(0,1fr));text-align:left;gap:8px}
+.ig-profile-statline button{text-align:left;min-height:36px;padding:0;gap:3px;line-height:1.15;font-size:12px;font-weight:400}
+.ig-profile-statline button b{font-size:17px;line-height:1.1;font-weight:730}
+.ig-profile-bio{margin-top:12px;font-size:14px;line-height:1.48}
+.ig-bio-place{color:#777;font-size:12px}
+.ig-mutual-preview{display:flex;align-items:center;gap:7px;margin-top:9px;color:#6d6d6d;font-size:11px;line-height:1.4}
+.ig-mutual-preview img{width:24px;height:24px;border-radius:50%;flex:none}.ig-mutual-preview b{color:#343434;font-weight:700}
+.ig-actions{margin:12px 0 6px;gap:7px}.ig-actions .primary,.ig-actions .secondary{min-height:34px;border-radius:8px;padding:7px 9px;font-size:13px;line-height:1.2}
+.ig-highlight-row{padding:9px 0 8px;margin-top:2px;gap:14px}.ig-highlight img{width:57px;height:57px}
+.ig-tabs{margin-top:4px}.ig-tabs button{flex-direction:column;gap:3px;font-size:10px;padding:9px 4px 7px;border-bottom-width:2px}.ig-tabs svg{width:21px;height:21px}.ig-tabs button.active{font-weight:700}
+.ig-photo-grid{gap:2px;padding:2px 0}.ig-photo-grid button{aspect-ratio:3/4;overflow:hidden;background:#f2f2f2}.ig-photo-grid img{object-fit:cover;object-position:center}
+.ig-highlight-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;padding:12px 15px}.ig-highlight-grid button img{aspect-ratio:3/4;width:100%;object-fit:cover;border-radius:11px}.ig-highlight-grid button span{display:block;font-size:11px;padding:6px}
+.ig-connection-view{padding:5px 15px}.ig-note{padding:10px 15px;font-size:10px;color:#999}
+.ig-overlay.ig-post-sheet-overlay,.ig-overlay.ig-story-sheet-overlay{background:transparent;align-items:stretch;padding:0}
+.ig-overlay .sheet.ig-post-sheet,.ig-overlay .sheet.ig-story-sheet{width:min(100%,520px);max-width:520px;max-height:none;height:100dvh;border-radius:0;box-shadow:none;overflow:auto;animation:none}
+.ig-overlay .ig-post-sheet>.handle,.ig-overlay .ig-story-sheet>.handle{display:none}
+.ig-viewer-nav{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:6px;background:#fff;padding:4px 13px;border-bottom:1px solid #ededed;min-height:50px;color:#171717}
+.ig-viewer-nav b{font-size:17px}.ig-viewer-handle{margin-left:auto;font-size:12px;color:#666}
+.ig-post-header{padding:10px 14px;border-bottom:0}.ig-post-header .avatar{width:34px;height:34px}.ig-post-header strong{font-size:13px}
+.ig-post-photo{width:100%;height:auto;aspect-ratio:auto;max-height:76dvh;object-fit:contain;background:#fafafa}
+.ig-post-tools{padding:6px 11px}.ig-post-tools button{height:39px;width:39px}.ig-post-tools svg{width:24px;height:24px}
+.ig-post-meta{padding:0 15px 20px}.ig-post-count{font-size:13px}.ig-post-caption{font-size:13px;margin:6px 0}.ig-post-date{margin:5px 0 11px}.ig-comment-title{font-size:12px;color:#777;margin:10px 0 6px}.ig-comment-line{font-size:13px;color:#222;line-height:1.5;margin:7px 0;overflow-wrap:anywhere}.ig-comment-line strong{font-weight:700;margin-right:6px}
+.ig-post-meta .comment-form{border-top:0;padding-top:6px}.ig-post-meta .comment-form input{border:1px solid #e9e9e9;border-radius:99px;padding:10px 13px;font-size:16px}.ig-post-meta .comment-form .primary{border-radius:99px;font-size:12px;padding:8px 13px;min-height:40px}
+.ig-overlay .ig-story-sheet{background:#141414;display:flex;flex-direction:column;justify-content:space-between}
+.ig-story-frame{height:auto;min-height:0;flex:1;overflow:hidden;border-radius:0;position:relative}.ig-story-frame>img{height:100%;object-fit:contain;background:#151515}.ig-story-top{top:23px}.ig-story-progress{background:#ffffff60}.ig-story-progress::after{width:76%}.ig-story-caption{position:absolute;z-index:2;left:15px;right:15px;bottom:18px;font-size:17px;color:white;font-weight:600}
+.ig-story-reply{flex:none;padding:10px 13px max(10px,env(safe-area-inset-bottom));display:flex;align-items:center;gap:11px;color:white;background:#141414}.ig-story-replybox{min-height:42px;border:1px solid #ffffff75;border-radius:99px;padding:0 15px;flex:1;color:#ddd;text-align:left;font-size:13px}.ig-story-reply>button:not(.ig-story-replybox){display:grid;place-items:center;width:40px;height:42px;color:white}.ig-story-reply>button.liked{color:#ed5764}
+@media(min-width:550px){.ig-overlay.ig-post-sheet-overlay,.ig-overlay.ig-story-sheet-overlay{align-items:center}.ig-overlay .sheet.ig-post-sheet,.ig-overlay .sheet.ig-story-sheet{height:min(860px,calc(100dvh - 40px));border-radius:25px;border:1px solid #ddd;max-width:520px}}
