@@ -145,7 +145,6 @@ function eligible(p,r){return !r.ig&&r.invite!=='pending'&&r.turns>=p.minTurns&&
 function send(p,text){const r=getRel(p);if(!r||!r.matched||!text.trim())return;
  let clean=text.trim().slice(0,500);add(p,'me',clean);let topic=classify(clean);
  if(r.invite==='pending'&&/맞팔|좋아요|좋아|그래|응|네|ㅇㅇ|좋지|可以|好啊|好呀|好的|同意|行|yes|ok/i.test(clean)&&topic!=='boundary'){acceptIG(p);return}
- updateRelationship(p,r,clean,topic);
  let due=Math.max(now()+900+Math.random()*1800,r.pending.at(-1)?.due+1100||0);
  if(r.pending.length<6)r.pending.push({text:clean,topic,due});
  save();render()
@@ -157,7 +156,7 @@ function tick(){
  for(const p of connections()){
   let r=getRel(p);
   if(r.pending?.length&&r.pending[0].due<=now()){
-   let job=r.pending.shift(),replies=replyFor(p,r,job.text,job.topic);
+   let job=r.pending.shift();updateRelationship(p,r,job.text,job.topic);let replies=replyFor(p,r,job.text,job.topic);
    if(job.topic==='boundary'&&r.trust<7){replies=[p.id==='hj'?'이제 그만 얘기하죠':'이 대화는 여기까지 하는 게 좋겠어요'];r.nextAuto=now()+864000000}
    else if(eligible(p,r)){
     r.invite='pending';
