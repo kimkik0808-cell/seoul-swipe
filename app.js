@@ -237,13 +237,19 @@ window.addEventListener('pagehide',()=>{state.lastOpen=now();save()});document.a
 // silhouette everywhere without editing character definitions or existing saved games.
 function resolveCharacterPhotos(){
  if(typeof Image!=='function')return;
- const suffixes=['jpg','jpeg','png','webp','JPG','JPEG','PNG','WEBP'];
+ const suffixes=['jpg','jpeg','png','webp','JPG','JPEG','PNG','WEBP','heic','HEIC','heif','HEIF'];
  const fresh=Date.now();
  for(const p of PEOPLE){
+  // iPhone uploads often store Korean filenames in decomposed Unicode (NFD).
+  // GitHub Pages paths are byte-exact, so probe both Unicode forms.
+  const names=[...new Set([p.name.normalize('NFD'),p.name.normalize('NFC')])];
+  const preferred={hj:'PNG',jy:'HEIC'}[p.id];
+  const extensions=[...new Set([preferred,...suffixes].filter(Boolean))];
+  const paths=extensions.flatMap(ext=>names.map(name=>'photos/'+encodeURIComponent(name)+'.'+ext+'?v='+fresh));
   const fallback=p.photo,probe=new Image();let index=0,candidate='';
   function next(){
-   if(index>=suffixes.length)return;
-   candidate='photos/'+encodeURIComponent(p.name)+'.'+suffixes[index++]+'?v='+fresh;
+   if(index>=paths.length)return;
+   candidate=paths[index++];
    probe.src=candidate;
   }
   probe.onload=()=>{
