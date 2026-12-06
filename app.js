@@ -1,0 +1,231 @@
+'use strict';
+const $=s=>document.querySelector(s), header=$('#header'),screen=$('#screen'),nav=$('#nav'),overlay=$('#overlay'),toastEl=$('#toast');
+const VERSION='0.1',KEY='sai.save.v1',person=id=>PEOPLE.find(p=>p.id===id);
+const iconPaths={
+ logo:'<path d="M4 12c0-4.2 3.4-7 7-7 2.5 0 5 2.3 5 5.1 0 2-1.2 3.8-3 4.6l-2 1.1"/><path d="M20 12c0 4.2-3.4 7-7 7-2.5 0-5-2.3-5-5.1 0-2 1.2-3.8 3-4.6l2-1.1"/>',
+ discover:'<rect x="4" y="5" width="13" height="16" rx="2.5"/><path d="m10 5 1-2 10 2-3 14M8 15l2-3 3 3"/>',
+ heart:'<path d="M20.8 8.2c0 4.4-8.8 10.2-8.8 10.2S3.2 12.6 3.2 8.2A4.5 4.5 0 0 1 12 6.9a4.5 4.5 0 0 1 8.8 1.3Z"/>',
+ chat:'<path d="M20.5 11.4c0 4.6-4 8-8.8 8-1.3 0-2.5-.3-3.5-.7L3 21l1.6-5.1A8.4 8.4 0 0 1 3 11.4c0-4.6 4-8 8.8-8s8.7 3.4 8.7 8Z"/><path d="M8 11.5h.01M12 11.5h.01M16 11.5h.01" stroke-width="3"/>',
+ user:'<circle cx="12" cy="8" r="4"/><path d="M4 21v-2a7 7 0 0 1 7-7h2a7 7 0 0 1 7 7v2"/>',
+ pin:'<path d="M19 10c0 5-7 10-7 10S5 15 5 10a7 7 0 1 1 14 0Z"/><circle cx="12" cy="10" r="2.2"/>',
+ job:'<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V4h8v3M3 12h18M10 12v3h4v-3"/>',
+ ruler:'<path d="m3 16 13-13 5 5L8 21zM7 12l2 2m2-6 2 2m2-6 2 2"/>',
+ school:'<path d="m2 8 10-5 10 5-10 5zM6 11v6c4 3 8 3 12 0v-6m4-3v8"/>',
+ x:'<path d="m6 6 12 12M18 6 6 18"/>',
+ info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10h.01" stroke-width="2.5"/>',
+ back:'<path d="m14 5-7 7 7 7"/>',
+ right:'<path d="m9 6 6 6-6 6"/>',
+ more:'<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3.5"/>',
+ send:'<path d="m4 4 17 8-17 8 3-8-3-8Zm3 8h14"/>',
+ ig:'<rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><path d="M17.4 6.6h.01" stroke-width="3"/>',
+ settings:'<circle cx="12" cy="12" r="3"/><path d="m9 3-1 3-3 1-2 4 2 2 0 4 4 3 3-1 3 1 4-3v-4l2-2-2-4-3-1-1-3z"/>',
+ refresh:'<path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/>',
+ shield:'<path d="M12 3 4 6v7c0 4 8 9 8 9s8-5 8-9V6zM9 12l2 2 4-4"/>',
+ photo:'<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8" cy="9" r="2"/><path d="m3 17 6-5 4 4 3-3 5 4"/>',
+ lock:'<rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>',
+ check:'<path d="m5 12 5 5L19 7"/>',
+ edit:'<path d="m14 5 5 5M5 19l4-1L20 7l-4-4L5 14z"/>',
+ spark:'<path d="M12 2l2.6 7.4L22 12l-7.4 2.6L12 22l-2.6-7.4L2 12l7.4-2.6z"/>',
+ globe:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c-2.2 2.4-4 5.4-4 9s1.8 6.6 4 9c2.2-2.4 4-5.4 4-9s-1.8-6.6-4-9z"/>'
+};
+const icon=(name,filled=false)=>'<svg viewBox="0 0 24 24" fill="'+(filled?'currentColor':'none')+'" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(iconPaths[name]||iconPaths.info)+'</svg>';
+const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const attr=esc,clamp=(x,a=0,b=100)=>Math.max(a,Math.min(b,x)),now=()=>Date.now();
+const read=()=>{try{return JSON.parse(localStorage.getItem(KEY))}catch{return null}};
+function initial(){return {version:1,lang:'ko',profile:{name:'',age:25,city:'서울',job:'',bio:'',tags:[],photo:''},decisions:{},rels:{},lastOpen:now(),seenWelcome:false}}
+let state=read()||initial(), page='discover',active=null,modal=null,toastTimer,rendering=false,drag=null;
+state.rels=state.rels||{};state.decisions=state.decisions||{};state.profile={...initial().profile,...state.profile};
+let pendingPhoto='';
+function save(){try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){console.warn('SAI save unavailable',e)}}
+const ko=()=>state.lang==='ko',t=(k,c)=>ko()?k:c,showName=p=>ko()?p.name:p.cn,field=(p,k)=>ko()?p[k]:(p[k+'CN']||p[k]);
+const timeText=ts=>new Intl.DateTimeFormat(ko()?'ko-KR':'zh-CN',{timeZone:'Asia/Seoul',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date(ts));
+const dayText=ts=>new Intl.DateTimeFormat(ko()?'ko-KR':'zh-CN',{timeZone:'Asia/Seoul',month:'long',day:'numeric',weekday:'short'}).format(new Date(ts));
+const avatar=(p,cls='avatar')=>'<img class="'+cls+'" src="'+p.photo+'" alt="'+attr(showName(p))+'" draggable="false">';
+const button=(label,action,extra='',cls='primary')=>'<button class="'+cls+'" data-action="'+action+'" '+extra+'>'+label+'</button>';
+const ib=(name,action,label,extra='',cls='iconbtn')=>'<button class="'+cls+'" data-action="'+action+'" aria-label="'+attr(label)+'" '+extra+'>'+icon(name)+'</button>';
+const chips=arr=>'<div class="tagrow">'+arr.map(x=>'<span class="chip">'+esc(x)+'</span>').join('')+'</div>';
+function getRel(p){return state.rels[p.id]}
+function connections(){return PEOPLE.filter(p=>getRel(p)?.matched)}
+function remaining(){return PEOPLE.filter(p=>!state.decisions[p.id]&&!getRel(p)?.matched)}
+function add(p,from,text,kind='text',ts=now()){const r=getRel(p);if(!r)return;r.messages.push({id:ts+'-'+Math.random().toString(36).slice(2,7),from,text,kind,ts});r.lastMessage=ts;if(from==='them'&&!(page==='chat'&&active===p.id))r.unread=(r.unread||0)+1;}
+function showToast(text){toastEl.textContent=text;toastEl.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>toastEl.hidden=true,2600)}
+function switchPage(next,id=null){page=next;active=id;closeModal();if(next==='chat'&&id&&getRel(person(id))){getRel(person(id)).unread=0;save()}render();screen.scrollTop=0}
+function closeModal(){modal=null;overlay.hidden=true;overlay.innerHTML=''}
+function openModal(content,kind='sheet',data={}){modal={kind,...data};overlay.hidden=false;overlay.innerHTML='<section class="sheet '+kind+'" role="dialog" aria-modal="true"><div class="handle"></div>'+content+'</section>';overlay.querySelector('section').scrollTop=0}
+function sheetHead(name){return '<div class="sheet-head"><h2>'+name+'</h2>'+ib('x','close',t('닫기','关闭'))+'</div>'}
+function render(){
+ if(rendering)return;rendering=true;document.documentElement.lang=state.lang;
+ if(page==='chat'||page==='ig'){
+  const p=person(active);
+  if(!p||!getRel(p)?.matched||page==='ig'&&!getRel(p)?.ig){page='messages';active=null;rendering=false;return render()}
+  if(page==='chat')renderChat(p);else renderIG(p);
+ }else{
+  header.className='topbar';
+  let title=page==='discover'?'<div class="brand"><span class="brandmark">'+icon('logo')+' 사이</span><small>SAI</small></div>':'<div class="head-title">'+({likes:t('받은 좋아요','收到的喜欢'),messages:t('메시지','消息'),me:t('내 프로필','我的资料')}[page]||'SAI')+'</div>';
+  header.innerHTML=title+'<div class="top-actions">'+button(t('中文','한국어'),'language','','lang')+'</div>';
+  nav.hidden=false;nav.style.display='';
+  nav.innerHTML=[['discover','discover',t('둘러보기','探索')],['likes','heart',t('좋아요','喜欢')],['messages','chat',t('메시지','消息')],['me','user',t('마이','我的')]].map(([key,ico,label])=>'<button class="tab '+(page===key?'active':'')+'" data-action="nav" data-page="'+key+'" aria-current="'+(page===key?'page':'false')+'"><span class="navicon">'+icon(ico,page===key&&key==='heart')+'</span>'+label+((key==='messages'&&connections().some(p=>getRel(p).unread))||key==='likes'&&PEOPLE.some(p=>p.initialLike&&!state.decisions[p.id])?'<i class="dot"></i>':'')+'</button>').join('');
+  if(page==='discover')renderDiscover();if(page==='likes')renderLikes();if(page==='messages')renderMessages();if(page==='me')renderMe();
+ }
+ rendering=false;
+}
+function empty(title,sub,ico='discover',action='nav',label=t('둘러보기','去探索'),extra='data-page="discover"'){return '<div class="empty"><span class="empty-icon">'+icon(ico)+'</span><h2>'+title+'</h2><p class="subtitle">'+sub+'</p>'+button(label,action,extra)+'</div>'}
+function renderDiscover(){
+ const deck=remaining(),p=deck[0];if(!p){screen.innerHTML=empty(t('오늘의 인연을 모두 만났어요','今天的人都看过了'),t('새로운 인연은 천천히 찾아와요. 매칭된 사람들과 먼저 이야기해 보세요.','可以先和已经匹配的人聊聊，或重新浏览尚未匹配的人。'),'spark',connections().length?'nav':'retry',connections().length?t('메시지로 이동','查看消息'):t('다시 둘러보기','重新浏览'),connections().length?'data-page="messages"':'')+(PEOPLE.some(p=>state.decisions[p.id]&&!getRel(p)?.matched)&&connections().length?'<div style="text-align:center;margin-top:-60px">'+button(t('다시 둘러보기','重新浏览'),'retry','','secondary')+'</div>':'');return}
+ screen.innerHTML='<section class="discover"><div class="discover-top"><span class="status"><i></i>'+t('서울 · 새로운 인연','首尔 · 新的相遇')+'</span><span class="countpill">'+deck.length+' / '+PEOPLE.length+'</span></div><div class="deck"><article class="person-card" data-id="'+p.id+'" aria-label="'+attr(showName(p))+'"><img class="portrait" src="'+p.photo+'" alt="'+attr(showName(p))+'" draggable="false"><div class="shade"></div><div class="card-label"><span></span>'+t(p.id==='hj'?'최근 활동':'프로필 추천',p.id==='hj'?'最近活跃':'为你推荐')+'</div><div class="swipe-mark yes">LIKE</div><div class="swipe-mark no">PASS</div><div class="card-bottom"><div class="name-row"><h2>'+showName(p)+' <small>'+p.age+'</small></h2>'+ib('info','details',t('자세히 보기','查看详情'),'data-id="'+p.id+'"','card-more')+'</div><div class="loc">'+icon('pin')+field(p,'location')+' · '+p.height+'cm</div><div class="loc">'+icon('job')+field(p,'job')+'</div>'+chips((ko()?p.tags:p.tagsCN).slice(0,3))+'</div></article></div><div class="actions">'+ib('x','skip',t('패스','跳过'),'data-id="'+p.id+'"','round skip')+ib('info','details',t('프로필','资料'),'data-id="'+p.id+'"','round detail')+ib('heart','like',t('좋아요','喜欢'),'data-id="'+p.id+'"','round like')+'</div><p class="swipehint">'+t('왼쪽으로 패스 · 오른쪽으로 좋아요','左滑跳过 · 右滑喜欢')+'</p></section>';
+}
+function details(p){openModal(sheetHead(t('프로필','个人资料'))+'<img class="sheet-photo" src="'+p.photo+'" alt="'+attr(showName(p))+'"><h2>'+showName(p)+', '+p.age+'</h2><div class="facts">'+[['pin',field(p,'location')],['ruler',p.height+'cm'],['job',field(p,'job')],['school',field(p,'education')],['heart',field(p,'goal')]].map(([i,v])=>'<div class="fact">'+icon(i)+esc(v)+'</div>').join('')+'</div><div class="panel"><h3 class="section-title">'+t('소개','个人简介')+'</h3><p class="bio">'+esc(p.bio)+'</p>'+(!ko()?'<p class="small" style="margin-top:7px">'+esc(p.bioCN)+'</p>':'')+'</div>'+chips(ko()?p.tags:p.tagsCN)+(page==='discover'?'<div class="row" style="margin-top:17px">'+button(t('패스','跳过'),'skip','data-id="'+p.id+'"','secondary')+button(t('좋아요','喜欢'),'like','data-id="'+p.id+'"')+'</div>':''),'sheet',{id:p.id})}
+function matchingChance(p){let common=state.profile.tags.filter(tag=>p.tags.includes(tag)).length;return clamp(p.baseChance+common*.055+(state.profile.bio.trim()?0.04:0),.20,.96)}
+function match(p){state.decisions[p.id]='matched';state.rels[p.id]={matched:true,created:now(),attraction:p.id==='hj'?51:43,affection:p.id==='hj'?35:28,trust:20,attachment:8,romance:p.id==='hj'?25:40,turns:0,topics:[],messages:[],pending:[],unread:0,ig:false,invite:'none',nextInvite:0,follow:false,likes:{},comments:{},storyLiked:false,lastMessage:now(),lastAuto:now(),nextAuto:now()+(p.id==='hj'?8:14)*60000};
+ for(const msg of p.opening)add(p,'them',msg,'text',now()+Math.random()*500);save();return getRel(p)}
+function decide(p,liked){
+ if(!p||state.decisions[p.id])return;closeModal();
+ if(!liked){state.decisions[p.id]='pass';save();render();return}
+ if(p.initialLike||Math.random()<matchingChance(p)){
+  match(p);render();openModal('<img class="matchphoto" src="'+p.photo+'" alt="'+attr(showName(p))+'"><h2>It’s a connection.</h2><p>'+t(showName(p)+' 님과 서로 좋아요를 보냈어요!', '你与'+showName(p)+'互相喜欢！')+'</p>'+button(t('메시지 보내기','开始聊天'),'chat','data-id="'+p.id+'"','primary block')+button(t('계속 둘러보기','继续探索'),'close','','secondary block'),'match-sheet',{id:p.id});
+ }else{state.decisions[p.id]='like';save();render();showToast(t('좋아요를 보냈어요','已发送喜欢'))}
+}
+function renderLikes(){let incoming=PEOPLE.filter(p=>!state.decisions[p.id]&&p.initialLike),sent=PEOPLE.filter(p=>state.decisions[p.id]==='like');screen.innerHTML='<div class="page"><p class="subtitle">'+t('나에게 관심을 보낸 사람들','这里是对你表示过兴趣的人')+'</p>'+(incoming.length?'<div class="likes-grid">'+incoming.map(p=>'<article class="mini-card">'+avatar(p,'')+'<div class="mini-info"><h3>'+showName(p)+', '+p.age+'</h3><p>'+field(p,'location')+'</p>'+button(t('좋아요 보내기','回赞并匹配'),'like','data-id="'+p.id+'"')+'</div></article>').join('')+'</div>':'<div class="panel" style="text-align:center;padding:26px 15px"><p class="subtitle">'+t('아직 새로운 좋아요가 없어요','暂时没有新的喜欢')+'</p></div>')+'<h2 class="section-title" style="margin-top:25px">'+t('내가 보낸 좋아요','我送出的喜欢')+'</h2>'+(sent.length?sent.map(p=>'<div class="chat-item">'+avatar(p)+'<div class="info"><h3>'+showName(p)+'</h3><p>'+t('아직 매칭되지 않았어요','等待对方回应')+'</p></div></div>').join(''):'<p class="small">'+t('보낸 좋아요가 여기에 표시돼요','送出的喜欢会显示在这里')+'</p>')+'</div>'}
+function renderMessages(){let list=connections().sort((a,b)=>getRel(b).lastMessage-getRel(a).lastMessage);if(!list.length){screen.innerHTML=empty(t('아직 대화가 없어요','还没有聊天'),t('마음에 드는 사람과 매칭되면 이야기를 시작할 수 있어요.','与喜欢的人双向匹配后就能开启聊天。'),'chat');return}
+ screen.innerHTML='<div class="page"><div class="list-head"><h2 class="section-title">'+t('새로운 인연','我的匹配')+'</h2><span class="small">'+list.length+'</span></div><div class="match-strip">'+list.map(p=>'<button class="match-person" data-action="chat" data-id="'+p.id+'">'+avatar(p)+showName(p)+'</button>').join('')+'</div><h2 class="section-title">'+t('대화','对话')+'</h2>'+list.map(p=>{let r=getRel(p),last=r.messages.filter(m=>m.kind==='text').at(-1);return '<button class="chat-item" data-action="chat" data-id="'+p.id+'">'+avatar(p)+'<div class="info"><h3>'+showName(p)+'</h3><p>'+esc(last?.text||t('인사를 보내 보세요','打个招呼吧'))+'</p></div><aside>'+timeText(r.lastMessage)+(r.unread?'<br><span class="unread">'+r.unread+'</span>':'')+'</aside></button>'}).join('')+'</div>'
+}
+function renderChat(p){
+ const r=getRel(p),existing=$('#message-list'),wasBottom=existing?existing.scrollHeight-existing.scrollTop-existing.clientHeight<100:true,oldTop=existing?.scrollTop||0,draft=$('#composer-text')?.value||'',focused=document.activeElement?.id==='composer-text';
+ header.className='topbar chatbar';
+ header.innerHTML=ib('back','back',t('뒤로','返回'))+'<button data-action="details" data-id="'+p.id+'">'+avatar(p)+'</button><button class="chat-heading" data-action="details" data-id="'+p.id+'"><b>'+showName(p)+'</b><small>'+t('서로 좋아요','互相喜欢')+'</small></button>'+(r.ig?ib('ig','ig',t('Instagram 프로필','IG 主页'),'data-id="'+p.id+'"','iconbtn ig-button'):'')+ib('more','chatmenu',t('메뉴','更多'),'data-id="'+p.id+'"');
+ nav.hidden=true;nav.style.display='none';
+ let lastDay='',html='<div class="intro">'+icon('heart')+t('새로운 인연이 시작됐어요','新的相遇，从这里开始')+'</div>';
+ r.messages.forEach((m,i)=>{
+  let day=dayText(m.ts);if(day!==lastDay){html+='<div class="daybreak">'+day+'</div>';lastDay=day}
+  if(m.kind==='system'){html+='<div class="chat-notice">'+esc(m.text)+'</div>';return}
+  let mine=m.from==='me',prev=r.messages[i-1],next=r.messages[i+1],group=prev&&prev.from===m.from&&prev.kind==='text'&&m.ts-prev.ts<60000,showTime=!next||next.from!==m.from||next.kind!=='text'||next.ts-m.ts>=60000;
+  html+='<div class="bubble-line '+(mine?'mine':'')+'">'+(mine?'':group?'<span style="width:29px;flex:none"></span>':avatar(p))+(mine&&showTime?'<span class="bubble-time">'+timeText(m.ts)+'</span>':'')+'<div class="bubble-wrap"><span class="bubble">'+esc(m.text)+'</span></div>'+(!mine&&showTime?'<span class="bubble-time">'+timeText(m.ts)+'</span>':'')+'</div>'
+ });
+ if(r.invite==='pending'&&!r.ig)html+='<div class="invite"><h3>'+icon('ig')+t('Instagram 교환','交换 Instagram')+'</h3><p>'+t('서로의 소셜 프로필을 연결할까요?','接受后，本聊天页面将显示对方的 IG 入口。')+'</p><div class="row">'+button(t('나중에','以后再说'),'decline','data-id="'+p.id+'"','secondary')+button(t('연결하기','接受'),'accept','data-id="'+p.id+'"')+'</div></div>';
+ if(r.pending.length&&r.pending[0].due-now()<3500)html+='<div class="typing"><i></i><i></i><i></i></div>';
+ screen.innerHTML='<div class="chat-screen"><div id="message-list" class="messages">'+html+'</div><form class="composer" id="composer"><textarea id="composer-text" rows="1" maxlength="500" aria-label="'+t('메시지','消息')+'" placeholder="'+t('메시지 보내기','发送消息…')+'"></textarea><button class="sendbtn" type="submit" aria-label="'+t('보내기','发送')+'">'+icon('send')+'</button></form></div>';
+ const input=$('#composer-text');input.value=draft;
+ if(focused){input.focus({preventScroll:true});input.setSelectionRange(draft.length,draft.length)}
+ const scroll=$('#message-list');scroll.scrollTop=wasBottom?scroll.scrollHeight:oldTop;
+}
+function classify(raw){
+ const s=raw.toLowerCase().trim();
+ if(/꺼져|닥쳐|병신|씨발|傻逼|滚开|闭嘴|fuck you|nude|裸照|섹스|몸사진/.test(s))return 'boundary';
+ if(/인스타|instagram|ig 계정|互关|交换ig|交换账号|小红书|맞팔/.test(s))return 'ig';
+ if(/한국어|중국어|영어|외국인|중국인|中国人|韩国语|韩语|한국말/.test(s))return 'language';
+ if(/피곤|힘들|졸려|累|疲惫|困了|쉬고|스트레스|疲劳/.test(s))return 'tired';
+ if(/퇴근|출근|회사|일하|일해|직업|공부|학교|수업|工作|上班|下班|加班|学习|考试|职场|职业/.test(s))return 'work';
+ if(/맛집|밥|먹|커피|술|고기|라면|카페|饭|吃|咖啡|喝|美食|饿|烧烤|餐厅/.test(s))return 'food';
+ if(/여행|비행|부산|제주|일본|여행지|旅游|旅行|釜山|济州|日本|飞机/.test(s))return 'travel';
+ if(/서울|동네|살아|어디 살|지역|성수|首尔|哪里住|哈尔滨|长春|中国|住在/.test(s))return 'place';
+ if(/운동|헬스|농구|게임|영화|사진|취미|음악|전시|노래|健身|运动|篮球|游戏|电影|摄影|兴趣|音乐|演唱会|拍照/.test(s))return 'hobby';
+ if(/연애|남친|여친|이상형|좋아해|사귀|恋爱|对象|男朋友|女朋友|理想型|交往|喜欢你/.test(s))return 'relationship';
+ if(/잘생|예쁘|귀엽|멋있|帅|好看|可爱|漂亮|nice|cute/.test(s))return 'compliment';
+ if(/^(안녕|반가|하이|hello|hi|你好|嗨|哈喽)/.test(s))return 'hello';
+ if(s.length<5||/^(ㅋㅋ+|ㅎㅎ+|응|네|웅|ㅇㅇ|嗯嗯|哈哈+|好的|是的)$/.test(s))return 'short';
+ if(/[?？]|왜|뭐야|어때|어떤|무슨|怎么|什么|为什么|吗$/.test(s))return 'question';
+ return 'general'
+}
+function replyFor(p,r,text,topic){
+ // A local, bounded dialogue simulation. No remote API or claim of model-generated text.
+ let pool=RESPONSES[p.id][topic]||RESPONSES[p.id].general;
+ const last=new Set(r.messages.slice(-12).filter(m=>m.from==='them').map(m=>m.text));
+ let options=pool.filter(x=>!last.has(x));if(!options.length)options=RESPONSES[p.id].general.filter(x=>!last.has(x));if(!options.length)options=pool;
+ return [options[Math.floor(Math.random()*options.length)]]
+}
+function updateRelationship(p,r,text,topic){
+ const valid=topic!=='boundary'&&text.trim().length>2;let novelty=!r.topics.includes(topic)&&!['short','boundary','hello','ig'].includes(topic);
+ if(novelty)r.topics.push(topic);
+ const delta=topic==='boundary'?-11:topic==='short'?0:2+(novelty?3:0)+(text.length>10?2:0);
+ r.affection=clamp(r.affection+delta);r.trust=clamp(r.trust+(topic==='boundary'?-12:valid?2+(novelty?3:0):0));
+ r.attraction=clamp(r.attraction+(topic==='compliment'?3:delta>0?1:delta));r.attachment=clamp(r.attachment+(valid&&r.turns>4?1:0));r.romance=clamp(r.romance+(topic==='boundary'?-4:novelty?1:0));
+ if(valid)r.turns++;r.lastPlayer=now();r.nextAuto=now()+(p.id==='hj'?18:35)*60000;
+}
+function eligible(p,r){return !r.ig&&r.invite!=='pending'&&r.turns>=p.minTurns&&r.trust>=p.trustNeed&&r.affection>=p.opennessNeed&&r.topics.length>=2&&r.turns>=r.nextInvite}
+function send(p,text){const r=getRel(p);if(!r||!r.matched||!text.trim())return;
+ let clean=text.trim().slice(0,500);add(p,'me',clean);let topic=classify(clean);
+ if(r.invite==='pending'&&/맞팔|좋아요|좋아|그래|응|네|ㅇㅇ|좋지|可以|好啊|好呀|好的|同意|行|yes|ok/i.test(clean)&&topic!=='boundary'){acceptIG(p);return}
+ updateRelationship(p,r,clean,topic);
+ let due=Math.max(now()+900+Math.random()*1800,r.pending.at(-1)?.due+1100||0);
+ if(r.pending.length<6)r.pending.push({text:clean,topic,due});
+ save();render()
+}
+function acceptIG(p){let r=getRel(p);if(!r||r.invite!=='pending')return;r.ig=true;r.invite='accepted';r.follow=true;add(p,'system',t('Instagram 프로필이 연결되었어요','已连接 Instagram 个人主页'),'system');add(p,'them',p.id==='hj'?'오케이ㅋㅋ 맞팔했어요':'좋아요 ㅎㅎ 맞팔했어요');save();render();showToast(t('채팅 상단에서 Instagram을 열 수 있어요','聊天顶部的 IG 入口已解锁'))}
+function declineIG(p){let r=getRel(p);r.invite='declined';r.nextInvite=r.turns+5;add(p,'them',p.id==='hj'?'오케이 나중에 해요ㅋㅋ':'네 괜찮아요 ㅎㅎ');save();render()}
+function tick(){
+ let changed=false,refresh=false,unseen=[];
+ for(const p of connections()){
+  let r=getRel(p);
+  if(r.pending?.length&&r.pending[0].due<=now()){
+   let job=r.pending.shift(),replies=replyFor(p,r,job.text,job.topic);
+   if(job.topic==='boundary'&&r.trust<7){replies=[p.id==='hj'?'이제 그만 얘기하죠':'이 대화는 여기까지 하는 게 좋겠어요'];r.nextAuto=now()+864000000}
+   else if(eligible(p,r)){
+    r.invite='pending';
+    replies.push(p.id==='hj'?'근데 인스타 맞팔할래요?ㅋㅋ':'괜찮으면 인스타도 서로 팔로우할까요?');
+   }
+   replies.forEach((msg,i)=>add(p,'them',msg,'text',now()+i));changed=true;
+   if(page==='chat'&&active===p.id)refresh=true;else unseen.push(p);
+  }
+  // On reopening or while the game is visible, occasional autonomous check-ins.
+  if(!r.pending?.length&&r.nextAuto&&r.nextAuto<=now()&&r.trust>=15){
+   const h=Number(new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Seoul',hour:'2-digit',hourCycle:'h23'}).format(new Date()));
+   if(h>=p.activeHours[0]&&h<=p.activeHours[1]){
+    const pool=p.id==='hj'?['뭐해요ㅋㅋ','나 이제 집 가요','밥 먹었어요?','오늘 하루 길다 ㅋㅋ']:['오늘 하루 잘 보내셨어요?','요즘 잘 지내세요?','저는 이제 작업 끝났어요 ㅎㅎ'];
+    if(now()-r.lastMessage>10*60000){add(p,'them',pool[Math.floor(Math.random()*pool.length)]);if(page==='chat'&&active===p.id)refresh=true;else unseen.push(p)}
+   }
+   r.nextAuto=now()+(p.id==='hj'?65:120)*60000;changed=true
+  }
+ }
+ if(changed){save();if(refresh||page==='messages')render();else if(page!=='chat'&&page!=='ig'&&unseen.length)render();if(unseen.length&&document.visibilityState==='visible')showToast(t(showName(unseen[0])+' 님의 새 메시지',showName(unseen[0])+'发来新消息'))}
+}
+function renderIG(p){let r=getRel(p);header.className='topbar chatbar';header.innerHTML=ib('back','back',t('채팅으로','返回聊天'))+'<div class="chat-heading"><b>Instagram</b><small>'+t('연결된 소셜 프로필','已连接的社交主页')+'</small></div>'+icon('ig');nav.hidden=true;nav.style.display='none';
+ screen.innerHTML='<section class="social"><div class="social-head">'+avatar(p,'social-avatar')+'<div style="min-width:0"><div class="social-handle">'+esc(p.handle)+'</div><div class="social-stats"><div class="stat"><b>3</b>'+t('게시물','帖子')+'</div><div class="stat"><b>'+ (p.followers+(r.follow?1:0))+'</b>'+t('팔로워','粉丝')+'</div><div class="stat"><b>'+p.following+'</b>'+t('팔로잉','关注')+'</div></div></div></div><h3 style="font-size:15px;margin-bottom:6px">'+showName(p)+' '+(p.private?icon('lock'):'')+'</h3><p class="bio">'+esc(field(p,'igBio'))+'</p><div class="row" style="margin-top:15px">'+button(r.follow?t('팔로잉','已关注'):t('팔로우','关注'),'follow','data-id="'+p.id+'"',r.follow?'secondary':'primary')+button(t('채팅 돌아가기','返回聊天'),'chat','data-id="'+p.id+'"','secondary')+'</div>'+(p.private&&!r.follow?'<div class="panel"><p class="subtitle">'+t('비공개 계정입니다. 팔로우 후 게시물을 볼 수 있어요.','这是私密账号，关注后可浏览内容。')+'</p></div>':'<div class="storyrow"><button class="storybutton" data-action="story" data-id="'+p.id+'">'+avatar(p,'')+'<div><b>'+t('오늘의 스토리','今日快拍')+'</b><small>'+t('방금 업데이트','刚刚更新')+'</small></div></button></div><h2 class="section-title" style="margin-top:18px">'+t('게시물','帖子')+'</h2><div class="ig-grid">'+[0,1,2].map(n=>'<button class="ig-tile" data-action="post" data-id="'+p.id+'" data-post="'+n+'" aria-label="'+t('게시물 ','帖子 ')+(n+1)+'">'+postVisual(p,n)+'</button>').join('')+'</div>')+'<div class="activity-strip">'+icon('shield')+' '+t('게임 속 가상 계정 · 외부 Instagram과 연결되지 않습니다','游戏内虚构账号 · 不会连接现实 Instagram')+'</div></section>'
+}
+function postVisual(p,n){return n===0?'<img src="'+p.photo+'" alt="'+attr(showName(p))+'">':'<div class="journal-card '+(n===2?'blue':'')+'"><small>SAI / '+(n===1?'DAILY':'WEEKEND')+'</small><b>'+esc(n===1?field(p,'journal'):t('친구들과 함께','与朋友一起'))+'</b></div>'}
+function openPost(p,n){let r=getRel(p);let likes=[42,26,31][n]+(r.likes[n]?1:0);let other=PEOPLE.find(x=>x.id!==p.id);openModal(sheetHead(p.handle)+'<div class="detail-post">'+(n===0?'<img class="postimg" src="'+p.photo+'" alt="'+attr(showName(p))+'">':'<div style="height:190px;border-radius:13px;overflow:hidden">'+postVisual(p,n)+'</div>')+'<div class="row spread" style="margin:12px 0">'+button(icon('heart',r.likes[n])+' '+likes,'postlike','data-id="'+p.id+'" data-post="'+n+'"','secondary')+'<span class="small">'+t('며칠 전','几天前')+'</span></div><p class="bio"><b>'+esc(p.handle)+'</b> '+esc(n===0?field(p,'post'):n===1?field(p,'journal'):t('오랜만에 모였네','久违的聚会'))+'</p><div style="margin-top:13px">'+(n===2?'<div class="comment"><strong>'+esc(other.handle)+'</strong>'+esc(p.clue)+'</div>':'')+(r.comments[n]||[]).map(c=>'<div class="comment"><strong>'+esc(state.profile.name||t('나','我'))+'</strong>'+esc(c)+'</div>').join('')+'</div><form id="comment-form" class="comment-form" data-id="'+p.id+'" data-post="'+n+'"><input maxlength="160" aria-label="'+t('댓글','评论')+'" placeholder="'+t('댓글 추가…','添加评论…')+'"><button class="primary" type="submit">'+t('게시','发布')+'</button></form></div>','sheet',{id:p.id,post:n})}
+function openStory(p){let r=getRel(p);openModal(sheetHead(p.handle)+'<div class="story-view">'+avatar(p,'')+'<div class="shade"></div><div class="story-text">'+esc(p.story)+'</div><button class="story-heart" data-action="storylike" data-id="'+p.id+'" aria-label="'+t('스토리 좋아요','点赞快拍')+'">'+icon('heart',r.storyLiked)+'</button></div>'+(!ko()?'<p class="small" style="margin-top:8px">'+esc(p.storyCN)+'</p>':'')+'<p class="small" style="margin-top:12px">'+t('스토리 좋아요는 게임 안에서만 표시됩니다.','快拍互动仅在游戏内显示。')+'</p>','sheet',{id:p.id,story:true})}
+function renderMe(){let p=state.profile;screen.innerHTML='<div class="page"><div class="profileHero">'+(p.photo?'<img class="avatar" src="'+attr(p.photo)+'" alt="">':'<div class="profile-placeholder">'+icon('user')+'</div>')+'<div><h2>'+esc(p.name||t('게스트','游客'))+', '+p.age+'</h2><p class="subtitle">'+esc(p.city)+(p.job?' · '+esc(p.job):'')+'</p></div></div>'+button(icon('edit')+' '+t('프로필 수정','编辑个人资料'),'editprofile','','primary block')+'<div class="panel"><h3 class="section-title">'+t('내 소개','关于我')+'</h3><p class="bio">'+esc(p.bio||t('아직 소개가 없어요.','还没有填写简介。'))+'</p>'+chips(p.tags)+'</div><div class="panel"><button class="setting" data-action="language"><span class="labelicon">'+icon('globe')+t('언어','语言')+'</span><span>'+t('한국어','简体中文')+' '+icon('right')+'</span></button><button class="setting" data-action="about"><span class="labelicon">'+icon('info')+t('게임 안내','游戏说明')+'</span><span>V'+VERSION+' '+icon('right')+'</span></button><button class="setting" data-action="resetask"><span class="labelicon danger">'+icon('refresh')+t('게임 진행 초기화','重置游戏进度')+'</span>'+icon('right')+'</button></div><p class="small">'+t('이 게임은 가상의 인물 설정에 기반한 팬메이드 시뮬레이션입니다. 실제 인물의 사생활이나 메시지를 나타내지 않습니다. 모든 진행 정보는 현재 브라우저에만 저장됩니다.','本游戏是虚构平行世界模拟，人物职业、私生活、账号及对话均不代表现实。游戏进度仅保存在当前浏览器。')+'</p></div>'}
+function editProfile(){let p=state.profile;pendingPhoto=p.photo||'';openModal(sheetHead(t('프로필 수정','编辑资料'))+'<form id="profile-form"><div class="formgroup"><label for="player-name">'+t('닉네임','昵称')+'</label><input id="player-name" name="name" maxlength="24" value="'+attr(p.name)+'" placeholder="'+t('이름','姓名')+'"></div><div class="fieldrow"><div class="formgroup"><label for="player-age">'+t('나이','年龄')+'</label><input id="player-age" name="age" type="number" min="18" max="99" value="'+p.age+'" required></div><div class="formgroup"><label for="player-city">'+t('거주지','居住地')+'</label><input id="player-city" name="city" maxlength="35" value="'+attr(p.city)+'"></div></div><div class="formgroup"><label for="player-job">'+t('직업','职业')+'</label><input id="player-job" name="job" maxlength="35" value="'+attr(p.job)+'"></div><div class="formgroup"><label for="player-bio">'+t('소개','简介')+'</label><textarea id="player-bio" name="bio" maxlength="160">'+esc(p.bio)+'</textarea></div><div class="formgroup"><label>'+t('관심사 · 최대 5개','兴趣 · 最多5项')+'</label><div id="tag-pick" class="tagrow">'+[...new Set(PEOPLE.flatMap(x=>x.tags))].map(tag=>'<button class="chip '+(p.tags.includes(tag)?'selected':'')+'" type="button" data-action="tag" data-tag="'+attr(tag)+'">'+esc(tag)+'</button>').join('')+'</div></div><div class="formgroup"><label for="player-photo">'+t('프로필 사진 (선택)','头像（可选）')+'</label><input type="file" accept="image/*" id="player-photo"><div id="photo-preview">'+(p.photo?'<img class="avatar" src="'+attr(p.photo)+'" alt="">':'')+'</div><p class="small">'+t('사진은 서버에 업로드되지 않아요.','头像仅存于本机，不会上传。')+'</p></div><button class="primary block" type="submit">'+t('저장','保存')+'</button></form>','sheet')}
+function changeLang(){state.lang=ko()?'zh':'ko';save();closeModal();render()}
+document.addEventListener('click',e=>{let el=e.target.closest('[data-action]');if(!el){if(e.target===overlay)closeModal();return}let a=el.dataset.action,p=person(el.dataset.id),n=Number(el.dataset.post);
+ switch(a){
+ case 'nav':switchPage(el.dataset.page);break;
+ case 'language':changeLang();break;
+ case 'details':if(p)details(p);break;
+ case 'skip':decide(p,false);break;
+ case 'like':decide(p,true);break;
+ case 'retry':for(const p of PEOPLE)if(!getRel(p)?.matched)delete state.decisions[p.id];save();render();break;
+ case 'close':closeModal();break;
+ case 'chat':if(p)switchPage('chat',p.id);break;
+ case 'ig':if(p&&getRel(p)?.ig)switchPage('ig',p.id);break;
+ case 'back':page==='ig'?switchPage('chat',active):switchPage('messages');break;
+ case 'accept':if(p)acceptIG(p);break;
+ case 'decline':if(p)declineIG(p);break;
+ case 'follow':if(p){let r=getRel(p);r.follow=!r.follow;save();render();}break;
+ case 'post':if(p)openPost(p,n);break;
+ case 'postlike':if(p){let r=getRel(p);r.likes[n]=!r.likes[n];save();openPost(p,n);}break;
+ case 'story':if(p)openStory(p);break;
+ case 'storylike':if(p){let r=getRel(p);r.storyLiked=!r.storyLiked;save();openStory(p);}break;
+ case 'editprofile':editProfile();break;
+ case 'tag':if(el.classList.contains('selected')||$('#tag-pick').querySelectorAll('.selected').length<5)el.classList.toggle('selected');break;
+ case 'chatmenu':if(p)openModal(sheetHead(t('대화 설정','聊天设置'))+button(t('프로필 보기','查看资料'),'details','data-id="'+p.id+'"','secondary block')+'<br><br>'+button(t('매칭 취소','解除匹配'),'unmatchask','data-id="'+p.id+'"','secondary block'));break;
+ case 'unmatchask':if(p)openModal(sheetHead(t('매칭을 취소할까요?','确定解除匹配？'))+'<p class="subtitle">'+t('이 대화와 연결된 소셜 프로필이 삭제됩니다.','此聊天与已解锁的社交关系将从游戏中删除。')+'</p><div class="row" style="margin-top:16px">'+button(t('취소','取消'),'close','','secondary')+button(t('확인','确认解除'),'unmatch','data-id="'+p.id+'"')+'</div>');break;
+ case 'unmatch':if(p){delete state.rels[p.id];state.decisions[p.id]='unmatched';save();switchPage('messages')};break;
+ case 'about':openModal(sheetHead(t('사이 · SAI','사이 · SAI'))+'<p class="bio">'+t('V0.1 테스트 버전\n현재 대화는 내장된 시뮬레이션으로 진행됩니다. 생성형 AI는 아직 연결되어 있지 않습니다.\n캐릭터의 직업, 계정, 대화는 모두 가상입니다.','V0.1 测试版\n当前聊天使用本地情感与话题规则模拟，尚未接入生成式 AI。\n角色的职业、账号和对话均为虚构。')+'</p><div class="panel"><p class="small">'+t('오프라인 중 알림은 앱을 다시 열 때 반영됩니다.','离线期间的模拟消息将在你重新打开网页时更新。')+'</p></div>');break;
+ case 'resetask':openModal(sheetHead(t('처음부터 다시 시작할까요?','重新开始游戏？'))+'<p class="subtitle">'+t('현재 브라우저의 모든 게임 진행이 삭제돼요.','会清除当前浏览器内所有游戏进度和个人资料。')+'</p><div class="row" style="margin-top:15px">'+button(t('취소','取消'),'close','','secondary')+button(t('초기화','确认重置'),'reset')+'</div>');break;
+ case 'reset':{let language=state.lang;state=initial();state.lang=language;save();switchPage('discover');break;}
+ }
+});
+document.addEventListener('submit',e=>{e.preventDefault();const f=e.target;
+ if(f.id==='composer'){let p=person(active),input=$('#composer-text'),value=input.value;input.value='';if(p)send(p,value)}
+ if(f.id==='comment-form'){let p=person(f.dataset.id),n=Number(f.dataset.post),v=f.querySelector('input').value.trim().slice(0,160);if(p&&v){let r=getRel(p);(r.comments[n]||(r.comments[n]=[])).push(v);save();openPost(p,n)}}
+ if(f.id==='profile-form'){let d=new FormData(f);state.profile={name:String(d.get('name')).trim(),age:clamp(Number(d.get('age'))||25,18,99),city:String(d.get('city')).trim(),job:String(d.get('job')).trim(),bio:String(d.get('bio')).trim(),tags:[...$('#tag-pick').querySelectorAll('.selected')].map(x=>x.dataset.tag),photo:pendingPhoto};save();closeModal();render();showToast(t('저장되었습니다','已保存'))}
+});
+document.addEventListener('change',e=>{if(e.target.id!=='player-photo')return;const file=e.target.files[0];if(!file)return;if(file.size>12*1024*1024){showToast(t('사진 파일이 너무 커요','照片太大'));return}const reader=new FileReader();reader.onload=()=>{let img=new Image();img.onload=()=>{const canvas=document.createElement('canvas'),scale=Math.min(1,420/Math.max(img.width,img.height));canvas.width=img.width*scale;canvas.height=img.height*scale;canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);pendingPhoto=canvas.toDataURL('image/jpeg',.8);const prev=$('#photo-preview');if(prev)prev.innerHTML='<img class="avatar" src="'+attr(pendingPhoto)+'" alt="">'};img.src=reader.result};reader.readAsDataURL(file)});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&modal)closeModal();if(e.target.id==='composer-text'&&e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();$('#composer').requestSubmit()}if(page==='discover'&&!modal&&!['INPUT','TEXTAREA'].includes(e.target.tagName)){const p=remaining()[0];if(e.key==='ArrowLeft')decide(p,false);if(e.key==='ArrowRight')decide(p,true)}});
+screen.addEventListener('pointerdown',e=>{const card=e.target.closest('.person-card');if(!card||e.target.closest('button')||e.button>0)return;drag={card,id:e.pointerId,x:e.clientX,y:e.clientY,dx:0,dy:0,moved:false};card.setPointerCapture(e.pointerId)});
+screen.addEventListener('pointermove',e=>{if(!drag||drag.id!==e.pointerId)return;drag.dx=e.clientX-drag.x;drag.dy=e.clientY-drag.y;if(Math.abs(drag.dx)<7&&!drag.moved)return;drag.moved=true;let {card,dx,dy}=drag;card.style.transform='translate('+dx+'px,'+(dy*.17)+'px) rotate('+(dx*.045)+'deg)';card.querySelector('.yes').style.opacity=clamp(dx/80,0,1);card.querySelector('.no').style.opacity=clamp(-dx/80,0,1)});
+function endDrag(e,cancel=false){if(!drag||drag.id!==e.pointerId)return;const {card,dx}=drag;drag=null;if(!cancel&&Math.abs(dx)>82){card.style.transition='transform .17s ease-out, opacity .17s';card.style.transform='translateX('+(dx>0?450:-450)+'px) rotate('+(dx>0?18:-18)+'deg)';card.style.opacity='.1';setTimeout(()=>decide(person(card.dataset.id),dx>0),160)}else{card.style.transition='transform .18s';card.style.transform='';card.querySelector('.yes').style.opacity='0';card.querySelector('.no').style.opacity='0';setTimeout(()=>card.style.transition='',180)}}
+screen.addEventListener('pointerup',e=>endDrag(e));screen.addEventListener('pointercancel',e=>endDrag(e,true));
+window.addEventListener('pagehide',()=>{state.lastOpen=now();save()});document.addEventListener('visibilitychange',()=>{if(!document.hidden)tick()});
+state.lastOpen=now();save();render();tick();setInterval(tick,600);
