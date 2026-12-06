@@ -1,6 +1,6 @@
 'use strict';
 const $=s=>document.querySelector(s), header=$('#header'),screen=$('#screen'),nav=$('#nav'),overlay=$('#overlay'),toastEl=$('#toast');
-const VERSION='0.2',KEY='sai.save.v1',person=id=>PEOPLE.find(p=>p.id===id);
+const VERSION='0.3',KEY='sai.save.v1',person=id=>PEOPLE.find(p=>p.id===id);
 const iconPaths={
  grid:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
  bookmark:'<path d="M6 4h12v17l-6-4-6 4z"/>',
@@ -115,7 +115,7 @@ function renderChat(p){
  if(r.invite==='pending'&&!r.ig)html+='<div class="invite"><h3>'+icon('ig')+t('Instagram 교환','交换 Instagram')+'</h3><p>'+t('서로의 소셜 프로필을 연결할까요?','接受后，本聊天页面将显示对方的 IG 入口。')+'</p><div class="row">'+button(t('나중에','以后再说'),'decline','data-id="'+p.id+'"','secondary')+button(t('연결하기','接受'),'accept','data-id="'+p.id+'"')+'</div></div>';
  if(r.pending[0]?.failed){html+='<div class="ai-error">'+esc(r.pending[0].error||'智能回复暂未送达')+'<div class="row">'+button('内置回复','ai-local','data-id="'+p.id+'"','secondary')+button('重试','ai-retry','data-id="'+p.id+'"')+'</div></div>'}
  else if(r.pending.length&&(aiRequests.has(p.id)||r.pending[0].due-now()<3500))html+='<div class="typing"><i></i><i></i><i></i></div>';
- screen.innerHTML='<div class="chat-screen"><div id="message-list" class="messages">'+html+'</div><form class="composer" id="composer"><textarea id="composer-text" rows="1" maxlength="500" aria-label="'+t('메시지','消息')+'" placeholder="'+t('메시지 보내기','发送消息…')+'"></textarea><button class="sendbtn" type="submit" aria-label="'+t('보내기','发送')+'">'+icon('send')+'</button></form></div>';
+ screen.innerHTML='<div class="chat-screen"><div id="message-list" class="messages">'+html+'</div>'+(!window.SAI_AI?.configured&&window.SAI_AI?.publicEnabled?'<div class="ai-usage-note">'+(window.SAI_AI.publicReady?'公共 Gemini · 聊天内容将提交给 AI 服务，请勿输入敏感信息':window.SAI_AI.publicStatus==='checking'?'正在连接公共 Gemini':'公共 Gemini 暂未就绪 · 当前使用内置回复')+' <button data-action="ai-settings" type="button">设置</button></div>':'')+'<form class="composer" id="composer"><textarea id="composer-text" rows="1" maxlength="500" aria-label="'+t('메시지','消息')+'" placeholder="'+t('메시지 보내기','发送消息…')+'"></textarea><button class="sendbtn" type="submit" aria-label="'+t('보내기','发送')+'">'+icon('send')+'</button></form></div>';
  const input=$('#composer-text');input.value=draft;
  if(focused){input.focus({preventScroll:true});input.setSelectionRange(draft.length,draft.length)}
  const scroll=$('#message-list');scroll.scrollTop=wasBottom?scroll.scrollHeight:oldTop;
@@ -167,7 +167,8 @@ function declineIG(p){let r=getRel(p);r.invite='declined';r.nextInvite=r.turns+5
 // Network-backed replies run independently per matched character. The local
 // engine remains an explicit fallback when no API is configured.
 const aiRequests=new Map();
-const aiEnabled=()=>Boolean(window.SAI_AI?.configured);
+const aiEnabled=()=>Boolean(window.SAI_AI?.configured||window.SAI_AI?.publicReady);
+const aiSourceLabel=()=>window.SAI_AI?.configured?'自定义 API':window.SAI_AI?.publicReady?'公共 Gemini':window.SAI_AI?.publicEnabled?'公共 Gemini 待就绪':'内置回复';
 function relationshipPhase(r){
  if(r.trust<20)return '对玩家还不熟悉，有时有些防备';
  if(r.affection<42)return '初识，普通聊天，不要过早表现亲密';
@@ -210,7 +211,12 @@ function startAI(p,r,job){
  if(aiRequests.has(p.id))return;
  const token={job,rel:r};aiRequests.set(p.id,token);
  if(page==='chat'&&active===p.id)render();
- Promise.resolve().then(()=>window.SAI_AI.chat(aiHistory(p,r,job))).then(raw=>{
+ Promise.resolve().then(()=>{
+  const messages=aiHistory(p,r,job);
+  if(window.SAI_AI.configured)return window.SAI_AI.chat(messages);
+  const phase=r.trust<20?'cautious':r.affection<42?'initial':r.affection<65?'friendly':'close';
+  return window.SAI_AI.publicChat({characterId:p.id,history:messages.slice(1,-1),message:job.text,phase,ig:r.ig})
+ }).then(raw=>{
   if(aiRequests.get(p.id)!==token||getRel(p)!==r||r.pending[0]!==job)return;
   const replies=splitAiReply(raw);aiRequests.delete(p.id);finishReply(p,r,job,replies);
  }).catch(error=>{
@@ -228,6 +234,7 @@ function tick(){
  for(const p of connections()){
   const r=getRel(p),job=r.pending?.[0];
   if(job&&job.due<=now()&&!job.failed&&!aiRequests.has(p.id)){
+   if(!window.SAI_AI?.configured&&window.SAI_AI?.publicEnabled&&window.SAI_AI?.publicStatus==='checking'&&!job.local)continue;
    if(aiEnabled()&&!job.local)startAI(p,r,job);else finishReply(p,r,job,replyFor(p,r,job.text,job.topic))
   }
   // Occasional scheduled check-ins use the local character schedule; they do
@@ -305,7 +312,8 @@ function openAiSettings(reset=true){
  if(!window.SAI_AI){openModal(sheetHead('AI 设置')+'<p class="subtitle">AI 组件尚未加载，请刷新网页后重试。</p>');return}
  if(reset){aiDraft=window.SAI_AI.profile;aiModels=[];aiStatus='';aiBad=false;aiBusy=false}
  const p=aiDraft||window.SAI_AI.blank();
- openModal(sheetHead('AI 设置')+'<p class="subtitle">'+(window.SAI_AI.configured?'当前已配置自定义 API':'当前使用内置模拟回复，配置 API 后启用智能回复。')+'</p>'+
+ openModal(sheetHead('AI 设置')+'<p class="subtitle">'+('当前：'+aiSourceLabel()+'。自定义 API 优先，未配置时可使用公共 Gemini。')+'</p>'+
+ '<div class="panel ai-public-panel"><div><b>公共 Gemini</b><p class="small">无需个人密钥。SAI 每日共享总上限为 '+(window.SAI_AI.publicLimit||100)+' 次模型请求；超出时暂停。免费层对话可能用于改进 Google 的服务，请勿输入敏感信息。</p></div><button type="button" class="secondary" data-action="ai-toggle-public">'+(window.SAI_AI.publicEnabled?'已开启 · 关闭':'已关闭 · 开启')+'</button></div><p class="small">公共接口状态：'+(window.SAI_AI.publicReady?'已就绪':window.SAI_AI.publicStatus==='checking'?'正在连接':'未就绪')+' · <button type="button" class="secondary" style="min-height:30px;padding:4px 10px;font-size:11px" data-action="ai-refresh-public">刷新连接</button></p>'+
  '<form id="ai-form"><div class="formgroup"><label for="ai-name">接口名称</label><input id="ai-name" maxlength="40" value="'+attr(p.name)+'" placeholder="OpenAI" autocomplete="off"></div>'+
  '<div class="formgroup"><label for="ai-endpoint">API 地址（Endpoint）</label><input id="ai-endpoint" type="url" inputmode="url" autocapitalize="none" autocomplete="off" placeholder="https://api.openai.com/v1" value="'+attr(p.endpoint)+'" required></div>'+
  '<div class="formgroup"><label for="ai-key">API Key</label><input id="ai-key" type="password" autocapitalize="none" autocomplete="off" placeholder="输入你自己的 API Key" value="'+attr(p.apiKey)+'" required></div>'+
@@ -315,7 +323,7 @@ function openAiSettings(reset=true){
  '<p class="ai-disclosure">配置后，最近的聊天内容、游戏内玩家资料（不含头像）及虚构角色设定将通过旧项目的 Cloudflare 中转服务发送到你选择的 API。请求按你的 API 服务额度计费。密钥不写入 GitHub；不勾选记住密钥时，仅在当前浏览器标签页会话中保存。</p>'+
  (aiStatus?'<div class="ai-status '+(aiBad?'bad':'')+'" role="status">'+esc(aiStatus)+'</div>':'')+
  '<div class="row">'+ '<button type="button" class="secondary" data-action="ai-import" '+(aiBusy?'disabled':'')+'>导入旧项目配置</button><button type="button" class="secondary" data-action="ai-test" '+(aiBusy?'disabled':'')+'>测试连接</button></div><button class="primary block" style="margin-top:12px" type="submit" '+(aiBusy?'disabled':'')+'>保存并启用</button>'+
- (window.SAI_AI.configured?'<button type="button" class="secondary block" style="margin-top:9px" data-action="ai-clear" '+(aiBusy?'disabled':'')+'>停用 AI 并清除本游戏密钥</button>':'')+'</form>','ai-sheet')
+ (window.SAI_AI.configured?'<button type="button" class="secondary block" style="margin-top:9px" data-action="ai-clear" '+(aiBusy?'disabled':'')+'>清除本游戏的自定义 API 配置</button>':'')+'</form>','ai-sheet')
 }
 function syncAiDraft(){
  if(!$('#ai-form'))return;
@@ -328,14 +336,16 @@ function handleAiSettings(action){
   try{aiDraft=window.SAI_AI.importLegacy();aiModels=[];aiStatus='已读取旧项目配置。请确认接口和模型，点击保存后才启用。';aiBad=false}catch(e){aiStatus=window.SAI_AI.error(e);aiBad=true}
   openAiSettings(false);return
  }
- if(action==='ai-clear'){window.SAI_AI.clear();closeModal();render();showToast('已停用 AI，恢复内置回复');return}
+ if(action==='ai-refresh-public'){aiBusy=true;aiStatus='正在检查公共接口…';aiBad=false;openAiSettings(false);window.SAI_AI.checkPublic().then(ready=>{aiStatus=ready?'公共 Gemini 已就绪':'公共 Gemini 暂未就绪，请稍后再试';aiBad=!ready}).finally(()=>{aiBusy=false;if(modal?.kind==='ai-sheet'){syncAiDraft();openAiSettings(false)}});return}
+ if(action==='ai-toggle-public'){window.SAI_AI.setPublicEnabled(!window.SAI_AI.publicEnabled);aiStatus=window.SAI_AI.publicEnabled?'公共 Gemini 已开启':'公共 Gemini 已关闭';aiBad=false;openAiSettings(false);return}
+ if(action==='ai-clear'){window.SAI_AI.clear();closeModal();render();showToast('已清除自定义 API，当前使用'+aiSourceLabel());return}
  if(action==='ai-models'||action==='ai-test'){
   aiBusy=true;aiBad=false;aiStatus=action==='ai-models'?'正在获取模型列表…':'正在测试 API 连接…';openAiSettings(false);
   const promise=action==='ai-models'?window.SAI_AI.models(aiDraft):window.SAI_AI.test(aiDraft);
   promise.then(result=>{if(action==='ai-models'){aiModels=result;aiStatus=result.length?'已获取模型列表，请选择模型或手动填写。':'未返回模型列表，请手动填写模型名称。'}else aiStatus='连接成功，可保存并启用 AI。';aiBad=false}).catch(e=>{aiStatus=window.SAI_AI.error(e);aiBad=true}).finally(()=>{aiBusy=false;if(modal?.kind==='ai-sheet'){syncAiDraft();openAiSettings(false)}})
  }
 }
-function renderMe(){let p=state.profile;screen.innerHTML='<div class="page"><div class="profileHero">'+(p.photo?'<img class="avatar" src="'+attr(p.photo)+'" alt="">':'<div class="profile-placeholder">'+icon('user')+'</div>')+'<div><h2>'+esc(p.name||t('게스트','游客'))+', '+p.age+'</h2><p class="subtitle">'+esc(p.city)+(p.job?' · '+esc(p.job):'')+'</p></div></div>'+button(icon('edit')+' '+t('프로필 수정','编辑个人资料'),'editprofile','','primary block')+'<div class="panel"><h3 class="section-title">'+t('내 소개','关于我')+'</h3><p class="bio">'+esc(p.bio||t('아직 소개가 없어요.','还没有填写简介。'))+'</p>'+chips(p.tags.map(tagLabel))+'</div><div class="panel"><button class="setting" data-action="ai-settings"><span class="labelicon">'+icon('spark')+'AI 设置</span><span>'+(aiEnabled()?'已配置':'未配置')+' '+icon('right')+'</span></button><button class="setting" data-action="about"><span class="labelicon">'+icon('info')+t('게임 안내','游戏说明')+'</span><span>V'+VERSION+' '+icon('right')+'</span></button><button class="setting" data-action="resetask"><span class="labelicon danger">'+icon('refresh')+t('게임 진행 초기화','重置游戏进度')+'</span>'+icon('right')+'</button></div><p class="small">'+t('이 게임은 가상의 인물 설정에 기반한 팬메이드 시뮬레이션입니다. 실제 인물의 사생활이나 메시지를 나타내지 않습니다. 모든 진행 정보는 현재 브라우저에만 저장됩니다.','本游戏是虚构平行世界模拟，人物职业、私生活、账号及对话均不代表现实。游戏进度仅保存在当前浏览器。')+'</p></div>'}
+function renderMe(){let p=state.profile;screen.innerHTML='<div class="page"><div class="profileHero">'+(p.photo?'<img class="avatar" src="'+attr(p.photo)+'" alt="">':'<div class="profile-placeholder">'+icon('user')+'</div>')+'<div><h2>'+esc(p.name||t('게스트','游客'))+', '+p.age+'</h2><p class="subtitle">'+esc(p.city)+(p.job?' · '+esc(p.job):'')+'</p></div></div>'+button(icon('edit')+' '+t('프로필 수정','编辑个人资料'),'editprofile','','primary block')+'<div class="panel"><h3 class="section-title">'+t('내 소개','关于我')+'</h3><p class="bio">'+esc(p.bio||t('아직 소개가 없어요.','还没有填写简介。'))+'</p>'+chips(p.tags.map(tagLabel))+'</div><div class="panel"><button class="setting" data-action="ai-settings"><span class="labelicon">'+icon('spark')+'AI 设置</span><span>'+aiSourceLabel()+' '+icon('right')+'</span></button><button class="setting" data-action="about"><span class="labelicon">'+icon('info')+t('게임 안내','游戏说明')+'</span><span>V'+VERSION+' '+icon('right')+'</span></button><button class="setting" data-action="resetask"><span class="labelicon danger">'+icon('refresh')+t('게임 진행 초기화','重置游戏进度')+'</span>'+icon('right')+'</button></div><p class="small">'+t('이 게임은 가상의 인물 설정에 기반한 팬메이드 시뮬레이션입니다. 실제 인물의 사생활이나 메시지를 나타내지 않습니다. 모든 진행 정보는 현재 브라우저에만 저장됩니다.','本游戏是虚构平行世界模拟，人物职业、私生活、账号及对话均不代表现实。游戏进度仅保存在当前浏览器。')+'</p></div>'}
 function editProfile(){let p=state.profile;pendingPhoto=p.photo||'';openModal(sheetHead(t('프로필 수정','编辑资料'))+'<form id="profile-form"><div class="formgroup"><label for="player-name">'+t('닉네임','昵称')+'</label><input id="player-name" name="name" maxlength="24" value="'+attr(p.name)+'" placeholder="'+t('이름','姓名')+'"></div><div class="fieldrow"><div class="formgroup"><label for="player-age">'+t('나이','年龄')+'</label><input id="player-age" name="age" type="number" min="18" max="99" value="'+p.age+'" required></div><div class="formgroup"><label for="player-city">'+t('거주지','居住地')+'</label><input id="player-city" name="city" maxlength="35" value="'+attr(p.city)+'"></div></div><div class="formgroup"><label for="player-job">'+t('직업','职业')+'</label><input id="player-job" name="job" maxlength="35" value="'+attr(p.job)+'"></div><div class="formgroup"><label for="player-bio">'+t('소개','简介')+'</label><textarea id="player-bio" name="bio" maxlength="160">'+esc(p.bio)+'</textarea></div><div class="formgroup"><label>'+t('관심사 · 최대 5개','兴趣 · 最多5项')+'</label><div id="tag-pick" class="tagrow">'+[...new Set(PEOPLE.flatMap(x=>x.tags))].map(tag=>'<button class="chip '+(p.tags.includes(tag)?'selected':'')+'" type="button" data-action="tag" data-tag="'+attr(tag)+'">'+esc(tagLabel(tag))+'</button>').join('')+'</div></div><div class="formgroup"><label for="player-photo">'+t('프로필 사진 (선택)','头像（可选）')+'</label><input type="file" accept="image/*" id="player-photo"><div id="photo-preview">'+(p.photo?'<img class="avatar" src="'+attr(p.photo)+'" alt="">':'')+'</div><p class="small">'+t('사진은 서버에 업로드되지 않아요.','头像仅存于本机，不会上传。')+'</p></div><button class="primary block" type="submit">'+t('저장','保存')+'</button></form>','sheet')}
 document.addEventListener('click',e=>{let el=e.target.closest('[data-action]');if(!el){if(e.target===overlay)closeModal();return}let a=el.dataset.action,p=person(el.dataset.id),n=Number(el.dataset.post);
  switch(a){
@@ -361,7 +371,7 @@ document.addEventListener('click',e=>{let el=e.target.closest('[data-action]');i
  case 'story':if(p)openStory(p);break;
  case 'storylike':if(p){let r=getRel(p);r.storyLiked=!r.storyLiked;save();openStory(p);}break;
  case 'ai-settings':openAiSettings();break;
- case 'ai-import':case 'ai-models':case 'ai-test':case 'ai-clear':handleAiSettings(a);break;
+ case 'ai-import':case 'ai-models':case 'ai-test':case 'ai-clear':case 'ai-toggle-public':case 'ai-refresh-public':handleAiSettings(a);break;
  case 'ai-retry':if(p)retryReply(p,false);break;
  case 'ai-local':if(p)retryReply(p,true);break;
  case 'editprofile':editProfile();break;
@@ -369,7 +379,7 @@ document.addEventListener('click',e=>{let el=e.target.closest('[data-action]');i
  case 'chatmenu':if(p)openModal(sheetHead(t('대화 설정','聊天设置'))+button(t('프로필 보기','查看资料'),'details','data-id="'+p.id+'"','secondary block')+'<br><br>'+button(t('매칭 취소','解除匹配'),'unmatchask','data-id="'+p.id+'"','secondary block'));break;
  case 'unmatchask':if(p)openModal(sheetHead(t('매칭을 취소할까요?','确定解除匹配？'))+'<p class="subtitle">'+t('이 대화와 연결된 소셜 프로필이 삭제됩니다.','此聊天与已解锁的社交关系将从游戏中删除。')+'</p><div class="row" style="margin-top:16px">'+button(t('취소','取消'),'close','','secondary')+button(t('확인','确认解除'),'unmatch','data-id="'+p.id+'"')+'</div>');break;
  case 'unmatch':if(p){aiRequests.delete(p.id);delete state.rels[p.id];state.decisions[p.id]='unmatched';save();switchPage('messages')};break;
- case 'about':openModal(sheetHead('相遇 · SAI')+'<p class="bio">'+t('V0.1 테스트 버전\n현재 대화는 내장된 시뮬레이션으로 진행됩니다. 생성형 AI는 아직 연결되어 있지 않습니다.\n캐릭터의 직업, 계정, 대화는 모두 가상입니다.','V0.2 测试版\n当前支持自定义 AI 接口；未配置时使用本地情感与话题规则模拟。\n角色的职业、账号和对话均为虚构。')+'</p><div class="panel"><p class="small">'+t('오프라인 중 알림은 앱을 다시 열 때 반영됩니다.','离线期间的模拟消息将在你重新打开网页时更新。')+'</p></div>');break;
+ case 'about':openModal(sheetHead('相遇 · SAI')+'<p class="bio">'+t('V0.1 테스트 버전\n현재 대화는 내장된 시뮬레이션으로 진행됩니다. 생성형 AI는 아직 연결되어 있지 않습니다.\n캐릭터의 직업, 계정, 대화는 모두 가상입니다.','V0.3 测试版\n默认使用共享 Gemini 免费接口，也可配置自定义 API；关闭公共 AI 后可使用内置回复。\n角色的职业、账号和对话均为虚构。')+'</p><div class="panel"><p class="small">'+t('오프라인 중 알림은 앱을 다시 열 때 반영됩니다.','离线期间的模拟消息将在你重新打开网页时更新。')+'</p></div>');break;
  case 'resetask':openModal(sheetHead(t('처음부터 다시 시작할까요?','重新开始游戏？'))+'<p class="subtitle">'+t('현재 브라우저의 모든 게임 진행이 삭제돼요.','会清除当前浏览器内所有游戏进度和个人资料。')+'</p><div class="row" style="margin-top:15px">'+button(t('취소','取消'),'close','','secondary')+button(t('초기화','确认重置'),'reset')+'</div>');break;
  case 'reset':{aiRequests.clear();state=initial();save();switchPage('discover');break;}
  }
@@ -417,4 +427,5 @@ function resolveCharacterPhotos(){
   next();
  }
 }
+window.addEventListener('sai:ai-source',()=>{if(!modal&&(page==='me'||page==='chat'))render()});
 state.lastOpen=now();save();render();resolveCharacterPhotos();tick();setInterval(tick,600);
