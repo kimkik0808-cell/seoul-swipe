@@ -227,4 +227,27 @@ screen.addEventListener('pointermove',e=>{if(!drag||drag.id!==e.pointerId)return
 function endDrag(e,cancel=false){if(!drag||drag.id!==e.pointerId)return;const {card,dx}=drag;drag=null;if(!cancel&&Math.abs(dx)>82){card.style.transition='transform .17s ease-out, opacity .17s';card.style.transform='translateX('+(dx>0?450:-450)+'px) rotate('+(dx>0?18:-18)+'deg)';card.style.opacity='.1';setTimeout(()=>decide(person(card.dataset.id),dx>0),160)}else{card.style.transition='transform .18s';card.style.transform='';card.querySelector('.yes').style.opacity='0';card.querySelector('.no').style.opacity='0';setTimeout(()=>card.style.transition='',180)}}
 screen.addEventListener('pointerup',e=>endDrag(e));screen.addEventListener('pointercancel',e=>endDrag(e,true));
 window.addEventListener('pagehide',()=>{state.lastOpen=now();save()});document.addEventListener('visibilitychange',()=>{if(!document.hidden)tick()});
-state.lastOpen=now();save();render();tick();setInterval(tick,600);
+// User-managed character pictures: a Korean-name file in /photos replaces the default
+// silhouette everywhere without editing character definitions or existing saved games.
+function resolveCharacterPhotos(){
+ if(typeof Image!=='function')return;
+ const suffixes=['jpg','jpeg','png','webp','JPG','JPEG','PNG','WEBP'];
+ const fresh=Date.now();
+ for(const p of PEOPLE){
+  const fallback=p.photo,probe=new Image();let index=0,candidate='';
+  function next(){
+   if(index>=suffixes.length)return;
+   candidate='photos/'+encodeURIComponent(p.name)+'.'+suffixes[index++]+'?v='+fresh;
+   probe.src=candidate;
+  }
+  probe.onload=()=>{
+   p.photo=candidate;
+   for(const img of document.querySelectorAll('img')){
+    if(img.getAttribute('src')===fallback)img.setAttribute('src',candidate);
+   }
+  };
+  probe.onerror=next;
+  next();
+ }
+}
+state.lastOpen=now();save();render();resolveCharacterPhotos();tick();setInterval(tick,600);
